@@ -1,29 +1,28 @@
-# CRM Migration SQL Demo
+# CRM Migration Acceptance Testing
 
-This project uses SQL Server to check whether contact records migrated correctly from a legacy CRM to a new CRM. The sample data includes missing records, duplicate migrations, invalid legacy IDs, and names that changed or went missing.
+I built this SQL Server demo to answer a question a business team faces before signing off on a CRM migration: Did every required contact arrive exactly once, link back to the right source record, and keep its name?
 
-The source table stores the original contact ID. The target table assigns its own contact ID and uses `LegacyContactID` to link back to the source. A new contact created directly in the target CRM can have a `NULL` legacy ID.
+I translated those requirements into three T-SQL checks that return the exact records a reviewer needs to investigate. The demo uses synthetic data and can be run before and after applying fixes to show how the same checks behave in both cases.
 
-## Run the demo
+## What the checks find
 
-You'll need SQL Server and SQL Server Management Studio (SSMS), with permission to create a database.
+| Acceptance rule | Expected exceptions in the sample data |
+| --- | --- |
+| Every active source contact has exactly one target record. | **2 rows.** Steven Strange (`102`) has two target records. Bruce Wayne (`105`) has none. |
+| Every target record that claims a legacy ID points to an existing source contact. | **1 row.** Target `9009` claims legacy ID `110`, which is absent from the source. Contacts created directly in the new CRM can have a `NULL` legacy ID. |
+| Names carry over for matched source and target records. | **3 rows.** Target `9002` contains `Tony Starks` where the source has `Tony Stark`. Targets `9004` and `9005` have missing names. |
 
-1. Open and run `CrmMigrationDemoSetup.sql` in SSMS. The script creates `CrmMigrationDemo` and loads five source contacts and six target contacts. Use an instance where `CrmMigrationDemo` doesn't already exist.
-2. Open `CrmMigrationDemoChecks.sql` and select `CrmMigrationDemo` in the database dropdown.
-3. Run the script and compare the three result grids with the expected results below.
+## Reproduce the results
 
-## Acceptance checks
+Use SQL Server and SQL Server Management Studio (SSMS). You’ll need permission to create a database and an instance where `CrmMigrationDemo` doesn’t already exist.
 
-Each query returns only records that break its rule. The demo data contains deliberate failures, so the expected result grids contain two, one, and three rows, respectively.
+1. Run [CrmMigrationDemoSetup.sql](CrmMigrationDemoSetup.sql). It creates `CrmMigrationDemo` and loads five source contacts and six target records.
+2. Select `CrmMigrationDemo` in the SSMS database dropdown and run [CrmMigrationDemoTests.sql](CrmMigrationDemoTests.sql). The three result grids should contain **2, 1, and 3 rows**, respectively.
+3. In the same demo database, run [CrmMigrationDemoFixes.sql](CrmMigrationDemoFixes.sql) to correct the seeded issues.
+4. Rerun the tests. All three result grids should now be **empty**.
 
-| Test | Acceptance rule | Expected results |
-| --- | --- | --- |
-| 1. Migration completeness | Every active source contact has exactly one target record. | Source `102` (Steven Strange) has **2** matches. Source `105` (Bruce Wayne) has **0**. |
-| 2. Legacy ID validity | Every target record that claims a legacy ID points to an existing source contact. | Target `9009` (Diana Prince) claims legacy ID `110`, which is absent from the source. |
-| 3. Name preservation | For each matched source and target record, the target name is present and matches the source name. | Target `9002` contains `Tony Starks` where the source has `Tony Stark`. Targets `9004` and `9005` both have `NULL` names. |
+## How the SQL supports the business rules
 
-## Why the result counts differ
+The completeness check uses a `LEFT JOIN` to keep active source contacts even when no target record matches. `COUNT` on the target contact ID gives those contacts zero matches, and `HAVING` reports any count other than one.
 
-Source contact `102` appears once in Test 1 because the query groups by source contact and counts its target matches. It appears twice in Test 3 because that query checks each matched target record separately. Both target records for `102` have missing names.
-
-For Test 1, the `LEFT JOIN` preserves active source contacts even when they have no target match. `COUNT(m.ContactID)` skips the `NULL` target ID for those contacts, so the query correctly reports zero matches.
+The name check reports one row per matched target record. That’s why source contact `102` appears once in the completeness report with a count of two, and twice in the name report, where each target record needs its own correction.
