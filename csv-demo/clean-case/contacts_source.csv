@@ -1,0 +1,6 @@
+ContactID,FullName,EmailAddress,IsActive
+101,Peter Parker,pparker@example.com,1
+102,Steven Strange,bestdoctorever@example.com,1
+103,Bruce Banner,hulk@example.com,0
+104,Tony Stark,jarvis@example.com,1
+105,Bruce Wayne,,1
